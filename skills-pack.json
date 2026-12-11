@@ -1,0 +1,30 @@
+{
+  "name": "Enclaus Pack",
+  "version": "0.1.0",
+  "description": "Private smart-contract exploit checks on Robinhood Chain (4663) for Aeon. enclaus-check runs a free, keyless exploit scan of a live contract by address and reports a verdict with its limits. enclaus-prove turns a finding on a live contract into a sealed, deployed-contract task draft the operator can post and fund by hand - it proves an exploit on a fork of the real state and pays only if it actually works. Read-only, never signs or sends.",
+  "author": "enclaus",
+  "license": "MIT",
+  "homepage": "https://enclaus.dev",
+  "skills": [
+    {
+      "slug": "enclaus-check",
+      "path": "skills/enclaus-check",
+      "description": "Free, keyless exploit check of a live Robinhood Chain contract by address: Enclaus fetches the verified source and tries exploits on a fresh chain, returning exploit-found, none-found or could-not-check with its limits. Read-only, never signs.",
+      "category": "crypto",
+      "schedule": "workflow_dispatch",
+      "default_enabled": false,
+      "secrets_required": [],
+      "capabilities": ["read_only", "external_api", "sends_notifications"]
+    },
+    {
+      "slug": "enclaus-prove",
+      "path": "skills/enclaus-prove",
+      "description": "Stage a sealed deployed-contract task draft from a finding on a live Robinhood Chain contract, for the operator to post and fund by hand. Proves an exploit on a fork of the real state; pays only if it works. Drafts only - never posts, funds, signs or sends.",
+      "category": "crypto",
+      "schedule": "workflow_dispatch",
+      "default_enabled": false,
+      "secrets_required": [],
+      "capabilities": ["read_only", "sends_notifications"]
+    }
+  ]
+}
