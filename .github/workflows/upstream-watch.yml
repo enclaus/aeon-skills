@@ -1,0 +1,39 @@
+# Weekly check of this pack against aeonfun/aeon's latest main (see test/upstream-watch.sh).
+# A failed run means Aeon changed something the pack relies on: GitHub emails the repo's
+# watchers, and the UPSTREAM_DRIFT lines in the log say what moved.
+name: upstream-watch
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["skills/**", "skills-pack.json", "test/**", ".github/workflows/upstream-watch.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Side by side, so Aeon's checkout is never inside the pack the scripts validate.
+      - uses: actions/checkout@v4
+        with:
+          path: pack
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: aeonfun/aeon
+          ref: main
+          path: aeon
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Aeon main commit
+        run: git -C aeon log -1 --format='aeonfun/aeon %h %s (%cs)'
+      - name: Check the pack against Aeon main
+        run: bash pack/test/upstream-watch.sh "$GITHUB_WORKSPACE/aeon"

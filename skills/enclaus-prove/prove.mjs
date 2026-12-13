@@ -19,7 +19,10 @@
 //
 // Usage:  node skills/enclaus-prove/prove.mjs <0xADDRESS | robinhood:0xADDRESS>
 //           [--finding "one line"] [--condition target-loses|role-taken|invariant]
-//           [--getter "owner()"] [--bounty 1] [--json]
+//           [--getter "owner()"] [--lhs "totalAssets()" --op ">=" --rhs "totalSupply()"]
+//           [--token 0xTOKEN] [--bounty 1] [--json]
+//         --getter is for role-taken; --lhs/--op/--rhs for invariant; --token makes target-loses
+//         measure an ERC-20 balance instead of ETH.
 // Exit:   0 draft produced | 3 bad address, condition or bounty
 
 import { pathToFileURL } from "node:url";
@@ -47,26 +50,45 @@ export function parseBounty(raw) {
   return value > 0 && value <= PILOT_MAX_BOUNTY_USDG ? text : null;
 }
 
+export const INVARIANT_OPS = [">=", "<=", "=="];
+/** A no-argument view call such as `owner()` or `totalAssets()`: the only shape the post form and the arbiter take. */
+const VIEW_CALL = /^[A-Za-z_][A-Za-z0-9_]*\(\)$/;
+
 /**
- * A target-tied condition skeleton (what "broken" means). For a deployed contract Enclaus accepts
+ * Checks the condition options. Returns an error line, or null when they are usable.
+ * Missing invariant sides are not an error: the draft then carries placeholders to fill in.
+ */
+export function conditionProblem(template, { getter, lhs, op, rhs, token } = {}) {
+  if (getter !== undefined && !VIEW_CALL.test(getter)) return `--getter must be a view call with no arguments, like owner(), got ${JSON.stringify(getter)}`;
+  for (const [name, value] of [["--lhs", lhs], ["--rhs", rhs]]) {
+    if (value !== undefined && !VIEW_CALL.test(value) && !/^\d{1,78}$/.test(value)) return `${name} must be a view call with no arguments or a whole number, got ${JSON.stringify(value)}`;
+  }
+  if (op !== undefined && !INVARIANT_OPS.includes(op)) return `--op must be one of ${INVARIANT_OPS.join(" ")}`;
+  if (token !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(token)) return "--token must be 0x + 40 hex";
+  if (token !== undefined && template !== "target-loses") return "--token only applies to target-loses";
+  return null;
+}
+
+/**
+ * A target-tied condition (what "broken" means). For a deployed contract Enclaus accepts
  * target-loses, role-taken or invariant; funds-leave is for unreleased source only.
  */
-export function buildCondition(template, getter) {
+export function buildCondition(template, getter, { lhs, op, rhs, token } = {}) {
   if (template === "role-taken") return { template: "role-taken", getter: getter || "owner()" };
-  if (template === "invariant") return { template: "invariant", lhs: "<a view call, e.g. totalAssets()>", op: ">=", rhs: "<value or view call>" };
-  // target-loses: the contract's own ETH balance goes down by at least minDrop wei.
-  return { template: "target-loses", measure: { kind: "eth" }, minDrop: "1" };
+  if (template === "invariant") return { template: "invariant", lhs: lhs || "<a view call, e.g. totalAssets()>", op: op || ">=", rhs: rhs || "<value or view call>" };
+  // target-loses: what the contract holds (ETH, or one ERC-20) goes down by at least minDrop base units.
+  return { template: "target-loses", measure: token ? { kind: "erc20", token: token.toLowerCase() } : { kind: "eth" }, minDrop: "1" };
 }
 
 /** The draft: the `enclaus_post_task` arguments plus the finding it would prove. Pure. */
-export function buildDraft({ address, finding, condition, getter, bounty, pinnedBlock }) {
+export function buildDraft({ address, finding, condition, getter, bounty, pinnedBlock, invariant = {}, token }) {
   return {
     tool: "enclaus_post_task",
     status: "draft: not posted, not funded, not signed",
     finding: finding || "(fill in the finding this task should prove)",
     args: {
       deployedContract: pinnedBlock ? { address, blockNumber: pinnedBlock } : { address },
-      condition: buildCondition(condition, getter),
+      condition: buildCondition(condition, getter, { ...invariant, token }),
       bountyUsdg: bounty,
       // Public one-liner: never the project name, never code. The terms themselves are sealed.
       summary: "Exploit check of a live Robinhood Chain contract on a pinned fork.",
@@ -128,7 +150,13 @@ export function render(address, draft, context) {
     JSON.stringify(draft.args, null, 2),
     "```",
     "",
-    'The condition is a skeleton of what "broken" means, tied to the target. Edit it to match the finding. A deployed contract takes `target-loses` (something the target holds goes down), `role-taken` (an attacker becomes `owner()` or similar) or `invariant` (a rule breaks); `funds-leave` is for unreleased source only.',
+    'The condition says what "broken" means, tied to the target. Check it matches the finding. A deployed contract takes `target-loses` (something the target holds goes down), `role-taken` (an attacker becomes `owner()` or similar) or `invariant` (a rule breaks); `funds-leave` is for unreleased source only.',
+    "",
+    "### Open it in the post form",
+    "",
+    "1. Open https://enclaus.dev/app/post and choose **Import a draft**.",
+    "2. Paste the JSON block above (or pick the file you saved it to). The form fills Deployed contract mode, the address, the condition, the bounty, attempts and deadline.",
+    "3. The import runs only in your browser: the draft is never put in a link or sent anywhere until you seal and post the task. The block is pinned again when you post, so a stale block in the draft does not matter.",
     "",
     "### Posting and funding stay human",
     "",
@@ -174,8 +202,15 @@ async function main(argv) {
     process.stderr.write(`ENCLAUS_PROVE_BAD_BOUNTY: a positive USDG amount, at most 6 decimals and at most ${PILOT_MAX_BOUNTY_USDG}\n`);
     return 3;
   }
+  const conditionOptions = { getter: option(argv, "--getter"), lhs: option(argv, "--lhs"), op: option(argv, "--op"), rhs: option(argv, "--rhs"), token: option(argv, "--token") };
+  const problem = conditionProblem(condition, conditionOptions);
+  if (problem) {
+    process.stderr.write(`ENCLAUS_PROVE_BAD_CONDITION: ${problem}\n`);
+    return 3;
+  }
   const context = await chainContext(address, { rpcUrl: process.env.ENCLAUS_RPC_URL || DEFAULT_RPC_URL });
-  const draft = buildDraft({ address, finding: option(argv, "--finding"), condition, getter: option(argv, "--getter"), bounty, pinnedBlock: context.pinnedBlock });
+  const { getter, token, ...invariant } = conditionOptions;
+  const draft = buildDraft({ address, finding: option(argv, "--finding"), condition, getter, bounty, pinnedBlock: context.pinnedBlock, invariant, token });
   process.stdout.write(argv.includes("--json") ? `${JSON.stringify({ address, chainId: CHAIN_ID, context, ...draft }, null, 2)}\n` : render(address, draft, context));
   return 0;
 }

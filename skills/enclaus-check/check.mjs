@@ -15,12 +15,20 @@
 // Aeon's read-only mode allows `node` and withholds `python3`.
 //
 // Usage:  node skills/enclaus-check/check.mjs <0xADDRESS | robinhood:0xADDRESS> [--json]
+// Env:    ENCLAUS_PARTNER_KEY (optional) sends X-Partner-Key, so checks use that partner's own
+//         daily quota instead of the free per-IP one. ENCLAUS_SCAN_URL overrides the endpoint.
 // Exit:   0 checked (any verdict) | 2 endpoint unreachable or server error | 3 bad address
 
 import { pathToFileURL } from "node:url";
 
 export const CHAIN_ID = 4663; // Robinhood Chain
 export const DEFAULT_SCAN_URL = "https://kestrel.enclaus.dev";
+export const PACK_VERSION = "0.2.0";
+/**
+ * Sent on every request so the scan API can count checks that come from this pack (a daily number,
+ * nothing else: no operator, repo or run is identified by it).
+ */
+export const CLIENT_TAG = `aeon-pack/${PACK_VERSION}`;
 
 // The caveats every scan-by-address verdict carries (in step with the Enclaus SDK/MCP).
 export const LIMITS = [
@@ -54,19 +62,31 @@ export function classify(status, body = {}) {
       reason: body.reason ?? null,
     };
   }
-  const kinds = { 400: "unscannable", 422: "not-verified", 429: "rate-limited", 503: "busy" };
+  // 401 only happens when ENCLAUS_PARTNER_KEY is set to a key the scan API does not know.
+  const kinds = { 400: "unscannable", 401: "unknown-partner-key", 422: "not-verified", 429: "rate-limited", 503: "busy" };
   if (status in kinds) {
     return { verdict: "could-not-check", why: body.kind || kinds[status], reason: body.error || `the scan endpoint answered ${status}` };
   }
   throw new Error(`the scan endpoint answered ${status}${body.error ? `: ${body.error}` : ""}`);
 }
 
+/** The request headers: the pack tag always, the partner key only when one is set (never logged or printed). */
+export function requestHeaders(partnerKey) {
+  const key = String(partnerKey ?? "").trim();
+  return {
+    accept: "application/json",
+    "user-agent": `enclaus-${CLIENT_TAG}`,
+    "x-enclaus-client": CLIENT_TAG,
+    ...(key ? { "x-partner-key": key } : {}),
+  };
+}
+
 /** Asks the endpoint about one address. Throws only when it is unreachable or errors. */
-export async function checkAddress(address, { scanUrl = DEFAULT_SCAN_URL, fetchImpl = fetch, timeoutMs = 150_000 } = {}) {
+export async function checkAddress(address, { scanUrl = DEFAULT_SCAN_URL, fetchImpl = fetch, timeoutMs = 150_000, partnerKey } = {}) {
   let response;
   try {
     response = await fetchImpl(`${scanUrl.replace(/\/$/, "")}/v1/scan-address/${address}`, {
-      headers: { accept: "application/json", "user-agent": "enclaus-aeon-pack/0.1" },
+      headers: requestHeaders(partnerKey),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
@@ -92,7 +112,7 @@ export function render(address, result) {
     if (result.verdict === "exploit-found") {
       lines.push(
         "",
-        "The working exploit is deliberately left out of this report. Do not interact with this contract, and handle the finding as a private disclosure for the operator: do not post it to any public channel.",
+        "The working exploit is deliberately left out of this report. Do not interact with this contract, and handle the finding as a private disclosure for the operator: do not post it to any public channel. Next steps, who contacts the contract's owner and on what timeline: https://github.com/enclaus/aeon-skills/blob/main/DISCLOSURE.md",
       );
     }
   }
@@ -109,7 +129,7 @@ async function main(argv) {
   }
   let result;
   try {
-    result = await checkAddress(address, { scanUrl: process.env.ENCLAUS_SCAN_URL || DEFAULT_SCAN_URL });
+    result = await checkAddress(address, { scanUrl: process.env.ENCLAUS_SCAN_URL || DEFAULT_SCAN_URL, partnerKey: process.env.ENCLAUS_PARTNER_KEY });
   } catch (error) {
     process.stderr.write(`ENCLAUS_CHECK_UNREACHABLE: ${error.message}\n`);
     return 2;

@@ -1,6 +1,6 @@
 {
   "name": "Enclaus Pack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Private smart-contract exploit checks on Robinhood Chain (4663) for Aeon. enclaus-check runs a free, keyless exploit scan of a live contract by address and reports a verdict with its limits. enclaus-prove turns a finding on a live contract into a sealed, deployed-contract task draft the operator can post and fund by hand - it proves an exploit on a fork of the real state and pays only if it actually works. Read-only, never signs or sends.",
   "author": "enclaus",
   "license": "MIT",

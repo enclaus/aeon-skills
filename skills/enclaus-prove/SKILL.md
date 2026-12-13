@@ -36,9 +36,9 @@ Read-only JSON-RPC to the official Robinhood Chain RPC, best effort; no secret i
 1. **Validate** the address in `${var}` as described above; on failure log `ENCLAUS_PROVE_BAD_TARGET` and stop without notifying.
 2. **Pick the finding.** Take it from the rest of `${var}`, or, when chained, from the confirmed on-chain finding in the consumed `sc-audit` output for this address. Write it as **one line**: the flaw and where it is (for example "re-initialisable: initialize() has no guard, anyone can become owner"). Never a call sequence, a fuzz counterexample or exploit code. With no finding, leave it out and the draft asks the operator to fill it in.
 3. **Pick the condition** - what "broken" means, tied to the target:
-   - `target-loses` (default): something the target holds goes down (its ETH balance in the skeleton).
+   - `target-loses` (default): something the target holds goes down: its ETH balance, or one ERC-20 balance with `--token 0x...`.
    - `role-taken`: an attacker becomes the holder of a role; add `--getter "owner()"` (or the role's view).
-   - `invariant`: a rule the contract must keep breaks; the skeleton leaves `lhs`/`rhs` for the operator.
+   - `invariant`: a rule the contract must keep breaks; add `--lhs "totalAssets()" --op ">=" --rhs "totalSupply()"` (each side a no-argument view call or a whole number). Without them the draft carries placeholders for the operator.
    `funds-leave` is for unreleased source only, not a deployed contract.
 4. **Run the helper**, writing the draft under `output/` (writable in read-only mode):
    ```bash
@@ -46,14 +46,15 @@ Read-only JSON-RPC to the official Robinhood Chain RPC, best effort; no secret i
    ```
    - `--bounty <usdg>` sets the bounty in the draft (default `1`; at most 50 USDG during the pilot).
    - `--json` prints the raw draft, including the `enclaus_post_task` arguments.
-   - Exit code `3`: a bad address, condition or bounty (stderr says which).
+   - Exit code `3`: a bad address, condition option or bounty (stderr says which).
 5. **Notify the operator** with `./notify -f output/enclaus-prove.md`. The draft is for a human to review, post and fund: surface it, never act on it.
 6. **Final output:** the draft, then the log record `ENCLAUS_PROVE drafted <address> condition=<template>`. In read-only mode the workflow appends it to `memory/logs/` under `### enclaus-prove`; do not write the log yourself.
 
 ## Reading the output
 
-- **Draft task** - the arguments for Enclaus's `enclaus_post_task` MCP tool: `deployedContract` (address and the suggested pinned block), a target-tied `condition` skeleton, the bounty and a neutral public `summary`. Edit the condition to match the finding before posting.
+- **Draft task** - the arguments for Enclaus's `enclaus_post_task` MCP tool: `deployedContract` (address and the suggested pinned block), a target-tied `condition`, the bounty and a neutral public `summary`. Check the condition matches the finding before posting.
 - **On-chain context** - whether there is contract code at the address and the block to pin, read from the official RPC.
+- **Open it in the post form** - at https://enclaus.dev/app/post, **Import a draft** takes the JSON block (pasted, or a saved file) and fills Deployed contract mode, the address, the condition, the bounty, attempts and deadline. The import runs only in the operator's browser: the draft never goes into a link.
 - **Posting and funding stay human** - review, post with `enclaus_post_task` (or at enclaus.dev), then lock the bounty with `enclaus_lock` when a worker asks. Locking is the only step that moves money.
 
 ## Hard limits

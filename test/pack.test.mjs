@@ -52,6 +52,46 @@ test("the check report carries every limit and never the exploit", () => {
   assert.ok(/private disclosure/.test(report));
 });
 
+test("every request carries the pack tag; the partner key only when one is set", async () => {
+  let sent;
+  const capture = async (_url, init) => {
+    sent = init.headers;
+    return { status: 200, json: async () => ({ found: false, tried: 3 }) };
+  };
+  await check.checkAddress(ADDR, { fetchImpl: capture });
+  assert.equal(sent["x-enclaus-client"], `aeon-pack/${check.PACK_VERSION}`);
+  assert.equal(sent["user-agent"], `enclaus-aeon-pack/${check.PACK_VERSION}`);
+  assert.equal("x-partner-key" in sent, false);
+  await check.checkAddress(ADDR, { fetchImpl: capture, partnerKey: "  " });
+  assert.equal("x-partner-key" in sent, false);
+  await check.checkAddress(ADDR, { fetchImpl: capture, partnerKey: " pk-123 " });
+  assert.equal(sent["x-partner-key"], "pk-123");
+  const refused = await check.checkAddress(ADDR, { fetchImpl: reply(401, { error: "unknown partner key" }) });
+  assert.equal(refused.verdict, "could-not-check");
+  assert.equal(refused.why, "unknown-partner-key");
+});
+
+test("condition options: invariant sides, ERC-20 measure, and bad input refused", () => {
+  const invariant = prove.buildCondition("invariant", undefined, { lhs: "totalAssets()", op: "<=", rhs: "totalSupply()" });
+  assert.deepEqual(invariant, { template: "invariant", lhs: "totalAssets()", op: "<=", rhs: "totalSupply()" });
+  const token = `0x${"CD".repeat(20)}`;
+  assert.deepEqual(prove.buildCondition("target-loses", undefined, { token }).measure, { kind: "erc20", token: token.toLowerCase() });
+  assert.equal(prove.conditionProblem("invariant", { lhs: "totalAssets()", op: ">=", rhs: "1000" }), null);
+  assert.match(prove.conditionProblem("role-taken", { getter: "owner(uint256)" }), /--getter/);
+  assert.match(prove.conditionProblem("invariant", { lhs: "a; drop" }), /--lhs/);
+  assert.match(prove.conditionProblem("invariant", { op: "!=" }), /--op/);
+  assert.match(prove.conditionProblem("role-taken", { token }), /--token only/);
+});
+
+test("the prove report explains the post-form import and puts nothing in a link", () => {
+  const draft = prove.buildDraft({ address: ADDR, condition: "role-taken", bounty: "2" });
+  const text = prove.render(ADDR, draft, { hasCode: true, pinnedBlock: "100" });
+  assert.match(text, /Import a draft/);
+  assert.match(text, /only in your browser/);
+  assert.equal(text.includes("enclaus.dev/app/post?"), false);
+  assert.equal(text.includes("#draft"), false);
+});
+
 test("bounty: positive, at most 6 decimals, at most the 50 USDG pilot cap", () => {
   assert.equal(prove.parseBounty("1"), "1");
   assert.equal(prove.parseBounty("49.5"), "49.5");

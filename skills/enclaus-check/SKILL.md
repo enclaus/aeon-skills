@@ -11,7 +11,7 @@ metadata:
     - robinhood-chain
     - security
     - contracts
-  requires: []
+  requires: [ENCLAUS_PARTNER_KEY?]
   capabilities:
     - read_only
     - external_api
@@ -29,6 +29,8 @@ It is the same free check that backs Enclaus's `enclaus_check_contract` MCP tool
 One public, unauthenticated HTTPS GET, so `./secretcurl` is not needed. The helper is a zero-dependency Node script (Node 20+, global `fetch`), which runs in `read-only` mode.
 
 - `https://kestrel.enclaus.dev/v1/scan-address/<address>` - Enclaus's free scan-by-address endpoint. It fetches the contract's verified source (Sourcify, then Blockscout; single or multi-file, flattened as needed) and runs a bounded exploit search on a fresh local chain. `ENCLAUS_SCAN_URL` overrides the base URL. Free scans are capped per caller per day, so a run can come back `could-not-check` with a rate-limit reason.
+- `ENCLAUS_PARTNER_KEY` (optional) - a partner key from Enclaus. When set, the helper reads it from the environment and sends it as `X-Partner-Key`, so checks use that partner's own daily quota instead of the free per-IP one. It never appears on the command line or in the output. A wrong key comes back `could-not-check` with kind `unknown-partner-key`.
+- Every request carries `X-Enclaus-Client: aeon-pack/<version>` (and a matching User-Agent), so Enclaus can count how many checks come from this pack. That is a daily number only; nothing identifies the operator, the repo or the run.
 
 ## Steps
 
