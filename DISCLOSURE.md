@@ -19,7 +19,7 @@
 | Within 2 business days of your report | Enclaus re-runs the check to reproduce it and reads the exploit. If it only hits a test contract or a mock with nothing at stake, we tell you and close it. |
 | Within 2 business days of reproducing it | Enclaus contacts the contract's owner privately, in this order: their published security contact (`security.txt`, a `SECURITY.md`, a bug bounty page), then the team's verified accounts by DM. Never a public reply or tag. |
 | Every 7 days | We follow up with the owner, and tell you where it stands. |
-| If funds are at immediate risk and the owner cannot be reached within 72 hours | We escalate privately to an established emergency security response group. We never move or "rescue" funds ourselves. |
+| If an exploit is active, or funds are clearly at risk, and the owner cannot be reached within about 24 hours | We may escalate to SEAL 911, a volunteer emergency group of the Security Alliance, through the contact listed at [github.com/security-alliance/seal-911](https://github.com/security-alliance/seal-911). Enclaus is not part of SEAL 911 and has no arrangement with it. We never move or "rescue" funds ourselves. |
 | 90 days after first contact, or when the owner confirms a fix | Disclosure ends. Anything public follows the rules below. |
 
 ## What is never published
